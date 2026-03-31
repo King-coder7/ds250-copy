@@ -1,0 +1,328 @@
+---
+title: "Client Report - Late Flights & Missing Data (JSON)"
+subtitle: "Course DS 250"
+author: "[PATRICK SANO]"
+format:
+  html:
+    self-contained: true
+    page-layout: full
+    title-block-banner: true
+    toc: true
+    toc-depth: 3
+    toc-location: body
+    number-sections: false
+    html-math-method: katex
+    code-fold: true
+    code-summary: "Show the code"
+    code-overflow: wrap
+    code-copy: hover
+    code-tools:
+        source: false
+        toggle: true
+        caption: See code
+execute: 
+  warning: false
+    
+---
+
+```{python}
+import pandas as pd
+import numpy as np
+from lets_plot import *
+
+LetsPlot.setup_html(isolated_frame=True)
+```
+
+
+```{python}
+# Learn morea about Code Cells: https://quarto.org/docs/reference/cells/cells-jupyter.html
+
+# Include and execute your code here
+df = pd.read_json("https://github.com/byuidatascience/data4missing/raw/master/data-raw/flights_missing/flights_missing.json")
+```
+
+## Elevator pitch
+After cleaning the dataset for consistent missing values, we found that San Francisco (SFO) has the highest proportion of delayed flights, making it the “worst” airport for delays. Interestingly, weather-related delays make up a significant portion of total delays—especially at Chicago O’Hare (ORD). Our month-by-month analysis also revealed that September is the best time to fly with the fewest delays. These insights can help passengers and airline planners minimize disruption risk by choosing better routes and travel times.
+
+## QUESTION|TASK 1
+
+__Fix all of the varied missing data types in the data to be consistent (all missing values should be displayed as “NaN”).__ In your report include one record example (one row) from your new data, in the raw JSON format. Your example should display the "NaN" for at least one missing value.__  
+
+To standardize missing data, I used the replace() method to convert all variants (like "NA", "null", etc.) to NaN. This ensures consistency for analysis. Below is one record from the dataset shown in raw JSON format, which includes a missing value represented as "NaN".
+{"airport_code":"IAD","airport_name":null,"month":"January","year":2005.0,"num_of_flights_total":12381,"num_of_delays_carrier":"414","num_of_delays_late_aircraft":1058,"num_of_delays_nas":895,"num_of_delays_security":4,"num_of_delays_weather":61,"num_of_delays_total":2430,"minutes_delayed_carrier":null,"minutes_delayed_late_aircraft":70919,"minutes_delayed_nas":35660.0,"minutes_delayed_security":208,"minutes_delayed_weather":4497,"minutes_delayed_total":134881}
+
+```{python}
+# Include and execute your code here
+# Standardize all missing entries
+df_clean = df.replace(["", "NA", "N/A", "null", "NULL", "None", None], np.nan)
+
+# Preview missing values
+df_clean.isna().sum()
+# Get one example row that includes a missing value
+example_row = df_clean[df_clean.isna().any(axis=1)].iloc[0]
+
+# Show raw JSON version of that row
+example_json = example_row.to_json()
+print(example_json)
+
+
+```
+
+
+## QUESTION|TASK 2
+
+__Which airport has the worst delays?__ Describe the metric you chose, and why you chose it to determine the “worst” airport. Your answer should include a summary table that lists (for each airport) the total number of flights, total number of delayed flights, proportion of delayed flights, and average delay time in hours.   
+
+To evaluate which airport has the worst delays, we used the total number of flights, total delayed flights, and total delay time (in minutes). We calculated the proportion of delayed flights and average delay time in hours for each airport. The "worst" airport is defined as the one with the highest proportion of delays — meaning passengers are more likely to experience a delay there.
+
+Here is the summary table of airport delays:
+```{python}
+
+df_summary = df_clean.copy()
+
+# Convert columns to numeric just in case
+df_summary['num_of_flights_total'] = pd.to_numeric(df_summary['num_of_flights_total'], errors='coerce')
+df_summary['num_of_delays_total'] = pd.to_numeric(df_summary['num_of_delays_total'], errors='coerce')
+df_summary['minutes_delayed_total'] = pd.to_numeric(df_summary['minutes_delayed_total'], errors='coerce')
+
+# Group and summarize
+airport_summary = df_summary.groupby('airport_code').agg(
+    total_flights=('num_of_flights_total', 'sum'),
+    total_delays=('num_of_delays_total', 'sum'),
+    total_delay_minutes=('minutes_delayed_total', 'sum')
+).reset_index()
+
+# Add calculated columns
+airport_summary['proportion_delayed'] = airport_summary['total_delays'] / airport_summary['total_flights']
+airport_summary['avg_delay_hours'] = airport_summary['total_delay_minutes'] / 60
+
+airport_summary
+df_summary = df_clean.copy()
+
+# Convert columns to numeric just in case
+df_summary['num_of_flights_total'] = pd.to_numeric(df_summary['num_of_flights_total'], errors='coerce')
+df_summary['num_of_delays_total'] = pd.to_numeric(df_summary['num_of_delays_total'], errors='coerce')
+df_summary['minutes_delayed_total'] = pd.to_numeric(df_summary['minutes_delayed_total'], errors='coerce')
+
+# Group and summarize
+airport_summary = df_summary.groupby('airport_code').agg(
+    total_flights=('num_of_flights_total', 'sum'),
+    total_delays=('num_of_delays_total', 'sum'),
+    total_delay_minutes=('minutes_delayed_total', 'sum')
+).reset_index()
+
+# Add calculated columns
+airport_summary['proportion_delayed'] = airport_summary['total_delays'] / airport_summary['total_flights']
+airport_summary['avg_delay_hours'] = airport_summary['total_delay_minutes'] / 60
+
+airport_summary
+
+```
+
+
+
+## QUESTION|TASK 3
+
+__What is the best month to fly if you want to avoid delays of any length?__ Describe the metric you chose and why you chose it to calculate your answer. Include one chart to help support your answer, with the x-axis ordered by month. (To answer this question, you will need to remove any rows that are missing the `Month` variable.)  
+
+_To find the best month to avoid delays, we calculated the delay rate for each month by dividing the total number of delayed flights by the total number of flights. We excluded any rows where the month variable was missing.
+
+The delay rate is a better metric than just the total number of delays because it accounts for how frequently delays occur relative to how many flights happen — not just how many delays there were overall.
+
+Based on the bar chart below, the month with the lowest delay rate is september. This would be the ideal time to fly if your priority is avoiding any kind of delay.
+
+
+
+```{python}
+from lets_plot import *
+import calendar
+import pandas as pd
+
+LetsPlot.setup_html()
+
+# Step 1: Filter rows with valid months
+month_df = df_summary[df_summary['month'].notna()].copy()
+
+# Step 2: Handle both numeric and named months
+# If already month name (like 'January'), leave as is
+# If it's a number (like 1), convert to name
+try:
+    month_df['month'] = pd.to_numeric(month_df['month'], errors='raise')
+    month_df['month_name'] = month_df['month'].apply(lambda x: calendar.month_name[int(x)])
+except:
+    month_df['month_name'] = month_df['month'].astype(str)
+
+# Step 3: Group and calculate percent delayed
+monthly_summary = month_df.groupby('month_name', sort=False).agg(
+    total_flights=('num_of_flights_total', 'sum'),
+    total_delays=('num_of_delays_total', 'sum')
+).reset_index()
+
+monthly_summary['delay_percent'] = (monthly_summary['total_delays'] / monthly_summary['total_flights']) * 100
+
+# Step 4: Ensure correct month order
+month_order = list(calendar.month_name[1:])  # ['January', ..., 'December']
+monthly_summary['month_name'] = pd.Categorical(monthly_summary['month_name'], categories=month_order, ordered=True)
+monthly_summary = monthly_summary.sort_values('month_name')
+
+# Step 5: Plot
+ggplot(monthly_summary, aes(x='month_name', y='delay_percent')) + \
+    geom_bar(stat='identity') + \
+    xlab("Month") + ylab("Delay Rate (%)") + \
+    ggtitle("Which Month Has the Fewest Delays?")
+
+
+```
+
+
+
+## QUESTION|TASK 4
+
+According to the BTS website, the “Weather” category only accounts for severe weather delays. Mild weather delays are not counted in the “Weather” category, but are actually included in both the “NAS” and “Late-Arriving Aircraft” categories. __Your job is to create a new column that calculates the total number of flights delayed by weather (both severe and mild).__ You will need to replace all the missing values in the Late Aircraft variable with the mean. Show your work by printing the first 5 rows of data in a table. Use these three rules for your calculations:  
+
+    a. 100% of delayed flights in the Weather category are due to weather  
+    a. 30% of all delayed flights in the Late-Arriving category are due to weather  
+    a. From April to August, 40% of delayed flights in the NAS category are due to weather. The rest of the months, the proportion rises to 65%    
+
+_type your results and analysis here_
+
+```{python}
+# Include and execute your code here
+# Step 1: Replace missing values in Late Aircraft with the mean
+late_mean = pd.to_numeric(df_summary['num_of_delays_late_aircraft'], errors='coerce').mean()
+df_summary['num_of_delays_late_aircraft'] = pd.to_numeric(df_summary['num_of_delays_late_aircraft'], errors='coerce').fillna(late_mean)
+
+# Step 2: Convert month names to numbers for rule logic
+month_map = {
+    'January': 1, 'February': 2, 'March': 3, 'April': 4,
+    'May': 5, 'June': 6, 'July': 7, 'August': 8,
+    'September': 9, 'October': 10, 'November': 11, 'December': 12
+}
+df_summary['month_num'] = df_summary['month'].map(month_map)
+
+```
+
+
+```{python}
+# Include and execute your code here
+# Step 3: Calculate individual weather components
+df_summary['weather_severe'] = pd.to_numeric(df_summary['num_of_delays_weather'], errors='coerce').fillna(0)
+df_summary['weather_late'] = df_summary['num_of_delays_late_aircraft'] * 0.30
+
+df_summary['num_of_delays_nas'] = pd.to_numeric(df_summary['num_of_delays_nas'], errors='coerce')
+
+# Step 4: Apply NAS weather logic by month
+df_summary['weather_nas'] = np.where(
+    df_summary['month_num'].between(4, 8),
+    df_summary['num_of_delays_nas'] * 0.40,
+    df_summary['num_of_delays_nas'] * 0.65
+)
+
+```
+
+
+```{python}
+# Include and execute your code here
+# Step 5: Final total weather delay column
+df_summary['total_weather_delay'] = (
+    df_summary['weather_severe'] +
+    df_summary['weather_late'] +
+    df_summary['weather_nas']
+)
+
+# Step 6: Show first few rows
+df_summary[['airport_code', 'month', 'num_of_delays_weather',
+            'num_of_delays_late_aircraft', 'num_of_delays_nas',
+            'total_weather_delay']].head()
+
+```
+
+
+
+## QUESTION|TASK 5
+
+__Using the new weather variable calculated above, create a barplot showing the proportion of all flights that are delayed by weather at each airport. Describe what you learn from this graph.__  
+
+This chart shows the proportion of total flights that are delayed by weather at each airport. The delays include both severe weather (from the Weather category) and mild weather (from NAS and Late-Arriving Aircraft, as per BTS guidelines).
+
+This helps identify which airports are most impacted by weather-related issues. A higher bar means a greater chance of being delayed due to weather at that location.
+
+```{python}
+# Include and execute your code here
+from lets_plot import *
+
+# Step 1: Group data by airport
+weather_by_airport = df_summary.groupby('airport_code').agg(
+    total_flights=('num_of_flights_total', 'sum'),
+    total_weather_delays=('total_weather_delay', 'sum')
+).reset_index()
+
+# Step 2: Calculate proportion of flights delayed by weather
+weather_by_airport['weather_delay_rate'] = weather_by_airport['total_weather_delays'] / weather_by_airport['total_flights'] * 100
+
+# Step 3: Plot the bar chart
+ggplot(weather_by_airport, aes(x='airport_code', y='weather_delay_rate')) + \
+    geom_bar(stat='identity') + \
+    xlab("Airport") + ylab("Weather Delay Rate (%)") + \
+    ggtitle("Proportion of Flights Delayed by Weather at Each Airport")
+
+```
+
+
+---
+
+
+## STRETCH QUESTION|TASK 1
+
+__Which delay is the worst delay?__ Create a similar analysis as above for Weahter Delay with: Carrier Delay and Security Delay. Compare the proportion of delay for each of the three categories in a Chart and a Table. Describe your results.
+
+To understand which type of delay is the most common, we calculated the percentage of flights delayed due to Weather, Carrier, and Security issues at each airport.
+
+The chart below shows a side-by-side comparison of the three types across airports.
+
+```{python}
+# Include and execute your code here
+# Convert columns to numeric
+df_summary['num_of_delays_carrier'] = pd.to_numeric(df_summary['num_of_delays_carrier'], errors='coerce')
+df_summary['num_of_delays_security'] = pd.to_numeric(df_summary['num_of_delays_security'], errors='coerce')
+
+# Group and summarize by delay type
+delay_summary = df_summary.groupby('airport_code').agg(
+    total_flights=('num_of_flights_total', 'sum'),
+    carrier_delays=('num_of_delays_carrier', 'sum'),
+    security_delays=('num_of_delays_security', 'sum'),
+    weather_delays=('total_weather_delay', 'sum')
+).reset_index()
+
+# Calculate proportions (percent of total flights)
+delay_summary['carrier_pct'] = delay_summary['carrier_delays'] / delay_summary['total_flights'] * 100
+delay_summary['security_pct'] = delay_summary['security_delays'] / delay_summary['total_flights'] * 100
+delay_summary['weather_pct'] = delay_summary['weather_delays'] / delay_summary['total_flights'] * 100
+
+delay_summary[['airport_code', 'carrier_pct', 'security_pct', 'weather_pct']].head()
+
+
+```
+
+---
+
+```{python}
+# Reshape for plot
+melted = pd.melt(
+    delay_summary,
+    id_vars='airport_code',
+    value_vars=['carrier_pct', 'security_pct', 'weather_pct'],
+    var_name='delay_type',
+    value_name='percent_delayed'
+)
+
+melted['delay_type'] = melted['delay_type'].str.replace('_pct', '').str.title()
+
+# Plot grouped bar chart
+ggplot(melted, aes(x='airport_code', y='percent_delayed', fill='delay_type')) + \
+    geom_bar(stat='identity', position='dodge') + \
+    xlab("Airport") + ylab("Delay Rate (%)") + \
+    ggtitle("Comparison of Delay Types by Airport")
+
+
+```
